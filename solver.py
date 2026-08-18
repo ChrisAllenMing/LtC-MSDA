@@ -97,12 +97,19 @@ class Solver(object):
         return dist
 
     # construct the extended adjacency matrix
-    def construct_adj(self, feats):
-        dist = self.euclid_dist(self.mean, feats)
+    def construct_adj(self, feats, detach=False):
+        if detach:
+            mean = self.mean.detach()
+            adj = self.adj.detach()
+        else:
+            mean = self.mean
+            adj = self.adj
+
+        dist = self.euclid_dist(mean, feats)
         sim = torch.exp(-dist / (2 * self.args.sigma ** 2))
         E = torch.eye(feats.shape[0]).float().cuda()
 
-        A = torch.cat([self.adj, sim], dim = 1)
+        A = torch.cat([adj, sim], dim = 1)
         B = torch.cat([sim.t(), E], dim = 1)
         gcn_adj = torch.cat([A, B], dim = 0)
 
@@ -307,8 +314,8 @@ class Solver(object):
             labels = torch.cat(label_s, dim=0)
 
             # add query samples to the domain graph
-            gcn_feats = torch.cat([self.mean, feats], dim=0)
-            gcn_adj = self.construct_adj(feats)
+            gcn_feats = torch.cat([self.mean.detach(), feats], dim=0)
+            gcn_adj = self.construct_adj(feats, detach=True)
 
             # output classification logit with GCN
             gcn_logit = self.GCN(gcn_feats, gcn_adj)
@@ -345,7 +352,7 @@ class Solver(object):
             loss = loss_cls + loss_relation
 
             # back-propagation
-            loss.backward(retain_graph = True)
+            loss.backward()
             self.opt_gcn.step()
             self.opt_g.step()
 
